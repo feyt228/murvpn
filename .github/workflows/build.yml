@@ -1,0 +1,41 @@
+name: Build APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: '30.0.16248370'
+    steps:
+    - uses: actions/checkout@v7
+      with: {path: mine}
+    - uses: actions/checkout@v7
+      with: {repository: 2dust/v2rayNG, ref: 49a17b3da81381fd7e22a23617f71a6bb4988831, path: src, submodules: recursive, fetch-depth: 0}
+    - name: Apply my changes
+      run: cd src && python3 ../mine/apply.py
+    - uses: android-actions/setup-android@v4
+      with:
+        log-accepted-android-sdk-licenses: false
+        cmdline-tools-version: '14742923'
+        packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+    - name: NDK and libhevtun
+      run: |
+        echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+        export NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION
+        cd src && bash compile-hevtun.sh && cp -r libs V2rayNG/app
+    - name: Download Xray core
+      run: |
+        TAG=$(git -C src/AndroidLibXrayLite describe --tags --exact-match)
+        curl -fL -o src/V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/$TAG/libv2ray.aar
+    - uses: actions/setup-java@v6
+      with: {distribution: temurin, java-version: '21'}
+    - name: Keep one signing key
+      uses: actions/cache@v6
+      with: {path: ~/.android/debug.keystore, key: my-debug-keystore}
+    - name: Build
+      run: |
+        cd src/V2rayNG
+        echo "sdk.dir=$ANDROID_HOME" > local.properties
+        chmod +x gradlew
+        ./gradlew assemblePlaystoreDebug -PNDK_VERSION="$NDK_VERSION"
+    - uses: actions/upload-artifact@v7
+      with: {name: apk, path: 'src/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk'}
