@@ -39,4 +39,3 @@ jobs:
         ./gradlew assemblePlaystoreDebug -PNDK_VERSION="$NDK_VERSION"
     - uses: actions/upload-artifact@v7
       with: {name: apk, path: 'src/V2rayNG/app/build/outputs/apk/playstore/debug/*.apk'}
-
