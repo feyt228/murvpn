@@ -1,0 +1,40 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 apply.py
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;34.0.0"
+      - name: Build
+        shell: bash
+        run: gradle assembleDebug --stacktrace 2>&1 | tee build.log
+      - name: Check APK contents
+        shell: bash
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk > apk.txt
+          for f in assets/geoip.dat assets/geosite.dat lib/arm64-v8a/libgojni.so; do grep -q "$f" apk.txt || { echo "Нет $f"; exit 1; }; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: build-log, path: build.log }
+      - uses: actions/upload-artifact@v4
+        with: { name: MonoVPN-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+      - name: Tests
+        run: gradle testDebugUnitTest --stacktrace
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: app/build/outputs/apk/debug/app-debug.apk }
